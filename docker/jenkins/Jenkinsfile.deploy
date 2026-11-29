@@ -31,14 +31,27 @@ pipeline {
                     def selection = params.SOURCE_BUILD.trim() ? specific(params.SOURCE_BUILD.trim()) : lastSuccessful(stable: true)
                     copyArtifacts projectName: 'my-tools-build', selector: selection,
                         filter: 'release/*.json,release/*.tar.gz,release/*.sha256',
-                        target: 'artifacts', flatten: true, resultVariableSuffix: 'RELEASE'
+                        target: 'artifacts', flatten: true, includeBuildNumberInTargetPath: true
+                    // Copy Artifact does not expose its result variable through Pipeline env.
+                    // Read the selected build from the directory created by the plugin.
+                    def sourceBuild = sh(returnStdout: true, script: '''
+                        set -eu
+                        set -- artifacts/*
+                        [ "$#" -eq 1 ]
+                        [ -d "$1" ]
+                        basename "$1"
+                    ''').trim()
+                    if (!(sourceBuild ==~ /[1-9][0-9]*/)) {
+                        error('Could not determine the copied source build number.')
+                    }
                     timeout(time: 15, unit: 'SECONDS') {
-                        def source = waitForBuild(runId: "my-tools-build#${env.COPYARTIFACT_BUILD_NUMBER_RELEASE}", propagate: false, propagateAbort: false)
+                        def source = waitForBuild(runId: "my-tools-build#${sourceBuild}", propagate: false, propagateAbort: false)
                         if (source.result != 'SUCCESS') {
                             error('The selected source build must have completed with SUCCESS.')
                         }
                     }
-                    echo "Selected my-tools-build #${env.COPYARTIFACT_BUILD_NUMBER_RELEASE}"
+                    sh "mv artifacts/${sourceBuild}/* artifacts/ && rmdir artifacts/${sourceBuild}"
+                    echo "Selected my-tools-build #${sourceBuild}"
                 }
             }
         }
