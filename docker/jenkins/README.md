@@ -50,6 +50,8 @@ Deployment updates an existing application on the same server, using its
 The existing `.env_my_tools` is loaded automatically; no per-release file copying.
 Only application containers are replaced, briefly interrupting service; data and
 infrastructure remain. Frontend-only changes do not restart backend.
+Jenkins shows `[backend]` startup logs during deploy/rollback readiness checks,
+including failed startup before recovery. Known runtime secrets are masked.
 Health URLs/settings: `deploy.config.json`. Deployment state: `.jenkins-deploy/`.
 Successful builds cache artifacts even without integration; enabling it later tests
 unvalidated inputs. Changed modules and POM consumers rebuild; failed runs keep cache.

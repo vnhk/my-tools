@@ -149,6 +149,46 @@ def mount_identity(mount):
             mount["Destination"], not mount["RW"])
 
 
+class BackendStartupLogs:
+    """Poll bounded Docker logs during readiness checks without changing their outcome."""
+    def __init__(self, environment):
+        self.since = str(time.time())
+        self.seen = set()
+        self.secrets = sorted({str(value) for key, value in environment.items() if value and
+                               re.search(r"password|passwd|secret|token|credential|api.?key|private.?key", key, re.I)},
+                              key=len, reverse=True)
+
+    def redact(self, line):
+        for value in self.secrets:
+            line = line.replace(value, "[redacted]")
+        line = re.sub(r"(?i)(Bearer\s+)\S+", r"\1[redacted]", line)
+        line = re.sub(r"(://)[^\s/@]+:[^\s/@]+@", r"\1[redacted]@", line)
+        return re.sub(r'''(?i)((?:password|passwd|secret|token|authorization|api[_-]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&]+)''',
+                      r"\1[redacted]", line)
+
+    def emit(self):
+        try:
+            result = subprocess.run(
+                ["docker", "--host", "unix:///var/run/docker.sock", "logs", "--timestamps",
+                 "--since", self.since, "--tail", "500", SERVICES["backend"]],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=5)
+            if result.returncode:
+                print("Backend startup logs unavailable", flush=True)
+                return
+            for line in result.stdout.splitlines():
+                timestamp, _, _ = line.partition(" ")
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T[\d:.]+Z", timestamp):
+                    continue
+                if timestamp != self.since:
+                    self.since = timestamp
+                    self.seen.clear()
+                if line not in self.seen:
+                    self.seen.add(line)
+                    print("[backend] " + self.redact(line), flush=True)
+        except (OSError, subprocess.TimeoutExpired):
+            print("Backend startup logs unavailable", flush=True)
+
+
 class Deployment:
     def __init__(self, config):
         self.config = config
@@ -267,10 +307,12 @@ class Deployment:
             if expected_networks != set(container["NetworkSettings"]["Networks"]):
                 raise ValueError(f"Network drift for {service}")
 
-    def health(self):
+    def health(self, log_output=None):
         context = ssl.create_default_context() if self.config.get("tls_verify", True) else ssl._create_unverified_context()
         deadline = time.monotonic() + self.config.get("health_timeout_seconds", 240)
         while time.monotonic() < deadline:
+            if log_output:
+                log_output()
             try:
                 for name in ["frontend_url", "backend_url"]:
                     with urlopen(self.config[name], timeout=5, context=context) as response:
@@ -310,10 +352,23 @@ class Deployment:
         override = self.state / f"override-{operation}.json"
         write_json(override, {"services": {service: {"image": image} for service, image in images.items()}})
         services = self.services_to_update(images)
-        if services:
-            self.compose("up", "--detach", "--no-deps", "--no-build", "--pull", "never", "--force-recreate",
-                         *services, override=override)
-        self.health()
+        logs = None
+        if SERVICES["backend"] in services:
+            environment = dict(item.split("=", 1) for item in self.apps[SERVICES["backend"]]["Config"]["Env"] if "=" in item)
+            environment.update(self.rendered["services"][SERVICES["backend"]].get("environment", {}))
+            logs = BackendStartupLogs(environment)
+            print("Backend startup logs will follow during readiness checks", flush=True)
+        try:
+            if services:
+                self.compose("up", "--detach", "--no-deps", "--no-build", "--pull", "never", "--force-recreate",
+                             *services, override=override)
+            if logs:
+                self.health(log_output=logs.emit)
+            else:
+                self.health()
+        finally:
+            if logs:
+                logs.emit()  # Include the last output before success or automatic recovery.
         for service, image in images.items():
             container = self.inspect(service)
             if container["Image"] != image:

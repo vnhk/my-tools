@@ -50,6 +50,50 @@ def bundle(extra=None, bad_checksum=False):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_backend_startup_logs_include_stderr_mask_secrets_and_do_not_repeat_boundary(self):
+        logs = deploy.BackendStartupLogs({"DB_PASSWORD": "sensitive-value"})
+        first = "2026-11-30T00:00:01.000000001Z Starting backend"
+        second = '2026-11-30T00:00:02.000000001Z password=sensitive-value token="other secret"'
+        third = "2026-11-30T00:00:03.000000001Z ERROR Bearer abc123 jdbc:mysql://user:pass@db/app"
+        responses = [Mock(returncode=0, stdout=first + "\n" + second + "\n"),
+                     Mock(returncode=0, stdout=second + "\n" + third + "\n")]
+        output = io.StringIO()
+        with patch.object(deploy.subprocess, "run", side_effect=responses) as execute, contextlib.redirect_stdout(output):
+            logs.emit()
+            logs.emit()
+        text = output.getvalue()
+        self.assertEqual(text.count("Starting backend"), 1)
+        self.assertEqual(text.count("password="), 1)
+        self.assertIn("ERROR", text)
+        for secret in ["sensitive-value", "other secret", "abc123", "user:pass"]:
+            self.assertNotIn(secret, text)
+        self.assertEqual(execute.call_args.kwargs["stderr"], subprocess.STDOUT)
+        self.assertIn("2026-11-30T00:00:02.000000001Z", execute.call_args.args[0])
+
+    def test_backend_log_failure_does_not_fail_deployment_or_expose_docker_errors(self):
+        for response in [Mock(returncode=1, stdout="secret-error"), subprocess.TimeoutExpired("docker", 5)]:
+            with self.subTest(response=response), contextlib.redirect_stdout(io.StringIO()) as output:
+                logs = deploy.BackendStartupLogs({})
+                kwargs = {"side_effect": response} if isinstance(response, Exception) else {"return_value": response}
+                with patch.object(deploy.subprocess, "run", **kwargs):
+                    logs.emit()
+                self.assertIn("unavailable", output.getvalue())
+                self.assertNotIn("secret-error", output.getvalue())
+
+    def test_backend_logs_are_flushed_on_readiness_failure_and_skipped_for_frontend_only(self):
+        for backend_changed in [False, True]:
+            with self.subTest(backend_changed=backend_changed), tempfile.TemporaryDirectory() as tmp:
+                deployment = self.runtime_fixture()
+                deployment.state = Path(tmp)
+                deployment.compose = Mock()
+                deployment.health = Mock(side_effect=RuntimeError("not ready"))
+                services = list(deploy.SERVICES.values()) if backend_changed else [deploy.SERVICES["frontend"]]
+                deployment.services_to_update = Mock(return_value=services)
+                with patch.object(deploy.BackendStartupLogs, "emit") as emit, \
+                        self.assertRaisesRegex(RuntimeError, "not ready"):
+                    deployment.apply({s: c["Image"] for s, c in deployment.apps.items()}, "test")
+                self.assertEqual(emit.call_count, 1 if backend_changed else 0)
+
     def image_archive(self, root, oci):
         data = manifest()
         files = {}
@@ -283,8 +327,11 @@ class DeploymentTests(unittest.TestCase):
             deployment.services_to_update = Mock(return_value=list(deploy.SERVICES.values()))
             deployment.health = Mock()
             deployment.check_protected = Mock()
-            with patch.object(deploy, "command", return_value="") as command:
+            with patch.object(deploy, "command", return_value="") as command, \
+                    patch.object(deploy.BackendStartupLogs, "emit") as emit:
                 deployment.apply(images, "test")
+            deployment.health.assert_called_once_with(log_output=emit)
+            emit.assert_called_once()
             args = command.call_args.args
             self.assertEqual(args[args.index("--project-name") + 1], "existing")
             self.assertIn("--no-deps", args)
