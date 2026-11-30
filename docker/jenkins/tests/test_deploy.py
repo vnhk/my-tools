@@ -50,6 +50,82 @@ def bundle(extra=None, bad_checksum=False):
 
 
 class DeploymentTests(unittest.TestCase):
+    def image_archive(self, root, oci):
+        data = manifest()
+        files = {}
+        entries = []
+        configs = {}
+        for image in data["images"]:
+            config = json.dumps({"architecture": "amd64", "os": "linux",
+                                 "config": {"Labels": {"component": image["component"]}},
+                                 "rootfs": {"type": "layers", "diff_ids": []}}).encode()
+            config_hash = hashlib.sha256(config).hexdigest()
+            config_path = f"blobs/sha256/{config_hash}" if oci else f"{config_hash}.json"
+            files[config_path] = config
+            configs[image["tag"]] = "sha256:" + config_hash
+            image["id"] = "sha256:" + config_hash
+            if oci:
+                content = json.dumps({"schemaVersion": 2, "config": {"digest": image["id"]}, "layers": []}).encode()
+                digest = hashlib.sha256(content).hexdigest()
+                files[f"blobs/sha256/{digest}"] = content
+                index = json.dumps({"schemaVersion": 2, "manifests": [{"digest": "sha256:" + digest}]}).encode()
+                digest = hashlib.sha256(index).hexdigest()
+                files[f"blobs/sha256/{digest}"] = index
+                image["id"] = "sha256:" + digest
+            entries.append({"Config": config_path, "RepoTags": [image["tag"]], "Layers": []})
+        files["manifest.json"] = json.dumps(entries).encode()
+        archive = root / "images.tar.gz"
+        with tarfile.open(archive, "w:gz") as target:
+            for name, content in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                target.addfile(info, io.BytesIO(content))
+        return data, archive, configs
+
+    def test_deploy_accepts_oci_index_to_classic_config_id_and_records_host_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, archive, configs = self.image_archive(Path(tmp), oci=True)
+            deployment = object.__new__(deploy.Deployment)
+            deployment.transition = Mock()
+            deployment.docker = Mock(side_effect=lambda *args: json.dumps([{"Id": configs[args[2]]}])
+                                     if args[:2] == ("image", "inspect") else "")
+            deployment.deploy(data, archive)
+            deployment.transition.assert_called_once_with(
+                {deploy.SERVICES[i["component"]]: configs[i["tag"]] for i in data["images"]},
+                data["release"], False)
+
+    def test_deploy_accepts_unchanged_classic_and_oci_image_ids(self):
+        for oci in [False, True]:
+            with self.subTest(oci=oci), tempfile.TemporaryDirectory() as tmp:
+                data, archive, _ = self.image_archive(Path(tmp), oci)
+                ids = {i["tag"]: i["id"] for i in data["images"]}
+                deployment = object.__new__(deploy.Deployment)
+                deployment.transition = Mock()
+                deployment.docker = Mock(side_effect=lambda *args: json.dumps([{"Id": ids[args[2]]}])
+                                         if args[:2] == ("image", "inspect") else "")
+                deployment.deploy(data, archive)
+                deployment.transition.assert_called_once()
+
+    def test_wrong_release_identity_is_rejected_before_loading_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, archive, _ = self.image_archive(Path(tmp), oci=True)
+            data["images"][0]["id"] = "sha256:" + "f" * 64
+            deployment = object.__new__(deploy.Deployment)
+            deployment.docker = Mock()
+            with self.assertRaisesRegex(ValueError, "Archived image does not match"):
+                deployment.deploy(data, archive)
+            deployment.docker.assert_not_called()
+
+    def test_wrong_loaded_image_is_rejected_before_container_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, archive, _ = self.image_archive(Path(tmp), oci=True)
+            deployment = object.__new__(deploy.Deployment)
+            deployment.docker = Mock(return_value=json.dumps([{"Id": "sha256:" + "f" * 64}]))
+            deployment.transition = Mock()
+            with self.assertRaisesRegex(ValueError, "Loaded image does not match"):
+                deployment.deploy(data, archive)
+            deployment.transition.assert_not_called()
+
     def test_transported_script_runs_plan_without_host_script_or_config_installation(self):
         namespace = {"__name__": "transported_deploy"}
         exec(compile((DIRECTORY / "deploy.py").read_text(), "<local deployment>", "exec"), namespace)

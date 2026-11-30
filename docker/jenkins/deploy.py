@@ -83,6 +83,67 @@ def write_json(path, data):
     temporary.replace(path)
 
 
+def archive_image_identities(data, archive):
+    """Verify config/manifest/index digests across Docker image store formats."""
+    manifest_images(data)
+    documents = {}
+    blobs = {}
+    total = 0
+    # Read metadata without extracting paths or keeping image layers in memory.
+    with tarfile.open(archive, mode="r|gz") as source:
+        for member in source:
+            name = member.name.removeprefix("./")
+            if not re.fullmatch(r"manifest\.json|index\.json|[0-9a-f]{64}\.json|blobs/sha256/[0-9a-f]{64}", name):
+                continue
+            if not member.isfile() or member.size > 1024 * 1024:
+                continue
+            content = source.extractfile(member).read()
+            try:
+                document = json.loads(content)
+            except (ValueError, UnicodeDecodeError):
+                continue  # A small layer blob can also match the blob path pattern.
+            total += len(content)
+            if total > 32 * 1024 * 1024 or name in documents:
+                raise ValueError("Invalid or oversized image archive metadata")
+            digest = "sha256:" + hashlib.sha256(content).hexdigest()
+            if name.startswith("blobs/sha256/") and name != "blobs/sha256/" + digest[7:]:
+                raise ValueError("Image archive metadata digest mismatch")
+            documents[name] = (digest, document)
+            blobs[digest] = document
+
+    entries = documents.get("manifest.json", (None, []))[1]
+    if not isinstance(entries, list):
+        raise ValueError("Invalid Docker archive manifest")
+
+    def references_config(digest, config, seen):
+        if digest == config:
+            return True
+        if digest in seen:
+            return False
+        seen = seen | {digest}
+        document = blobs.get(digest)
+        if not isinstance(document, dict):
+            return False
+        if document.get("config", {}).get("digest") == config:
+            return True
+        return any(references_config(item.get("digest"), config, seen)
+                   for item in document.get("manifests", []))
+
+    identities = {}
+    for image in data["images"]:
+        matches = [entry for entry in entries if image["tag"] in (entry.get("RepoTags") or [])]
+        if len(matches) != 1:
+            raise ValueError(f"Image archive must contain one entry for {image['component']}")
+        config = documents.get(matches[0].get("Config"))
+        if not config or not isinstance(config[1], dict) or "rootfs" not in config[1]:
+            raise ValueError("Image archive is missing its image configuration")
+        allowed = {digest for digest in blobs if references_config(digest, config[0], set())}
+        if image["id"] not in allowed:
+            raise ValueError(f"Archived image does not match release identity for {image['component']}")
+        identities[image["tag"]] = allowed
+    return identities
+
+
 def mount_identity(mount):
     return (mount["Type"], mount.get("Name") if mount["Type"] == "volume" else mount["Source"],
             mount["Destination"], not mount["RW"])
@@ -262,11 +323,14 @@ class Deployment:
         self.check_protected()
 
     def deploy(self, data, archive):
-        images = manifest_images(data)
+        identities = archive_image_identities(data, archive)
         self.docker("image", "load", "--input", str(archive))
+        images = {}
         for image in data["images"]:
-            if json.loads(self.docker("image", "inspect", image["tag"]))[0]["Id"] != image["id"]:
-                raise ValueError("Loaded image does not match manifest image ID")
+            local_id = json.loads(self.docker("image", "inspect", image["tag"]))[0]["Id"]
+            if local_id not in identities[image["tag"]]:
+                raise ValueError(f"Loaded image does not match verified archive for {image['component']}")
+            images[SERVICES[image["component"]]] = local_id
         self.transition(images, data["release"], data.get("integrationPassed", False))
 
     def rollback(self):
