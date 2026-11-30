@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { registerLogTools } from './log-tools.js';
 
 const id = z.string().uuid();
-const status = z.enum(['Open', 'In Progress', 'Done', 'Canceled']);
+const taskStatus = z.enum(['Open', 'In Progress', 'Testing', 'Done', 'Canceled']);
+const projectStatus = z.enum(['Open', 'In Progress', 'Done', 'Canceled']);
 const taskFields = {
   name: z.string().min(4).max(200),
-  status,
+  status: taskStatus,
   type: z.enum(['Task', 'Bug', 'Story', 'Objective', 'Feature']),
   priority: z.enum(['Low', 'Medium', 'High', 'Critical']),
   description: z.string().max(5_000_000),
@@ -52,7 +53,7 @@ export function createServer(api) {
     {
       name: z.string().min(4).max(200),
       number: z.string().min(2).max(20).describe('Project code used as the task number prefix, for example JNKS.'),
-      status: status.default('Open'),
+      status: projectStatus.default('Open'),
       priority: taskFields.priority.default('Medium'),
       description: taskFields.description.optional(),
     }, false, (body) => api('projects', { method: 'POST', body }));
@@ -75,7 +76,7 @@ export function createServer(api) {
       projectId: id,
       ...Object.fromEntries(Object.entries(taskFields).map(([key, schema]) => [key, schema.optional()])),
       name: taskFields.name,
-      status: status.default('Open'),
+      status: taskStatus.default('Open'),
       type: taskFields.type.default('Task'),
       priority: taskFields.priority.default('Medium'),
     }, false, (body) => api('tasks', { method: 'POST', body }));
@@ -85,8 +86,8 @@ export function createServer(api) {
       completionPercentage: z.number().int().min(0).max(100).optional(),
     }).strict().refine((changes) => Object.keys(changes).length > 0, 'Provide at least one change.') },
     false, ({ taskId, changes }) => api(`tasks/${taskId}`, { method: 'PATCH', body: changes }));
-  tool('set_task_status', 'Change task status and record an optional reason in the task timeline. Set Done only after completing and verifying the requested work. Reuse the same idempotencyKey when retrying after an uncertain result.',
-    { taskId: id, status, reason: z.string().trim().max(2000).optional(), idempotencyKey: id }, false,
+  tool('set_task_status', 'Change task status and record an optional reason in the task timeline. After implementation, local tests, and requested commits, use Testing for user or CI verification. Set Done only after the user confirms acceptance or the agreed acceptance/CI checks pass. Reuse the same idempotencyKey when retrying after an uncertain result.',
+    { taskId: id, status: taskStatus, reason: z.string().trim().max(2000).optional(), idempotencyKey: id }, false,
     ({ taskId, status: nextStatus, reason, idempotencyKey }) => api(`tasks/${taskId}/status`, {
       method: 'POST', body: { status: nextStatus, reason, idempotencyKey },
     }));

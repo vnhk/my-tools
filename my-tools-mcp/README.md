@@ -145,8 +145,12 @@ Task moving, deletion, project updates and relationship writes are not exposed.
 1. Ask the agent to list projects and find a task by number.
 2. Read the task and its acceptance criteria.
 3. Set `In Progress`, perform the work using the agent's own repository tools,
-   and run appropriate tests.
-4. Set `Done` only after verifying the work. Otherwise report the blocker.
+   run the appropriate tests, and create the requested commits.
+4. Add a concise English task comment with the key changes, test results, and
+   commit hashes, then set the task to `Testing` for user or CI verification.
+5. Set `Done` only after the user confirms acceptance or the agreed acceptance
+   or CI checks pass. Local tests and commits alone are not acceptance; report
+   any blocker instead of advancing the status.
 
 This adapter does not execute code, start agents, reserve work, or verify that a
 task is complete. General task field edits are not protected against concurrent
