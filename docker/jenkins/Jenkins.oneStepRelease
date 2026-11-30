@@ -1,0 +1,24 @@
+pipeline {
+    agent none
+    stages {
+        stage('Build and deploy') {
+            steps {
+                script {
+                    def result = build job: 'my-tools-build',
+                        parameters: [
+                            booleanParam(name: 'EXPORT_IMAGES', value: true),
+                            booleanParam(name: 'RUN_INTEGRATION_TESTS', value: false)
+                        ],
+                        wait: true, propagate: true
+
+                    build job: 'my-tools-deploy',
+                        parameters: [
+                            string(name: 'DEPLOY_ACTION', value: 'deploy'),
+                            string(name: 'SOURCE_BUILD', value: "${result.number}")
+                        ],
+                        wait: true, propagate: true
+                }
+            }
+        }
+    }
+}
