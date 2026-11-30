@@ -86,8 +86,8 @@ export function createServer(api) {
       completionPercentage: z.number().int().min(0).max(100).optional(),
     }).strict().refine((changes) => Object.keys(changes).length > 0, 'Provide at least one change.') },
     false, ({ taskId, changes }) => api(`tasks/${taskId}`, { method: 'PATCH', body: changes }));
-  tool('set_task_status', 'Change task status and record an optional reason in the task timeline. After implementation, local tests, and requested commits, use Testing for user or CI verification. Set Done only after the user confirms acceptance or the agreed acceptance/CI checks pass. Reuse the same idempotencyKey when retrying after an uncertain result.',
-    { taskId: id, status: taskStatus, reason: z.string().trim().max(2000).optional(), idempotencyKey: id }, false,
+  tool('set_task_status', 'Change task status and record an optional reason in the task timeline. idempotencyKey must be a UUID. Generate a UUID for each new request and reuse the same UUID when retrying after an uncertain result. After implementation, local tests, and requested commits, use Testing for user or CI verification. Set Done only after the user confirms acceptance or the agreed acceptance/CI checks pass.',
+    { taskId: id, status: taskStatus, reason: z.string().trim().max(2000).optional(), idempotencyKey: id.describe('UUID required. Reuse this same UUID when retrying the same request.') }, false,
     ({ taskId, status: nextStatus, reason, idempotencyKey }) => api(`tasks/${taskId}/status`, {
       method: 'POST', body: { status: nextStatus, reason, idempotencyKey },
     }));
