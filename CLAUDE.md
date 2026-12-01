@@ -80,6 +80,8 @@ It also provides read-only log queries, filter-value discovery and tracker queri
 It is not a Maven module and does not add backend authentication or task execution.
 See `my-tools-mcp/README.md` for setup, tools and limitations.
 
+Invest Track budget entry attachments are stored as binary content in dedicated database records linked to one budget entry. Their metadata is loaded separately from content; image compression runs on the backend before storage. See `invest-track-app/CLAUDE.md` for the attachment API and limits.
+
 Each module has its own `CLAUDE.md` with detailed architecture notes:
 - See `canvas-app/CLAUDE.md`, `cook-book/CLAUDE.md`, `english-text-stats-app/CLAUDE.md`
 - See `file-storage-app/CLAUDE.md`, `interview-app/CLAUDE.md`, `pocket-app/CLAUDE.md`
