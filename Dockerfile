@@ -69,7 +69,7 @@ RUN apt-get update && apt-get install -y \
     libdrm2 \
     libxcb1 \
     libxkbcommon0 \
-    ffmpeg \
+    ffmpeg dcraw \
     libasound2t64 && \
     rm -rf /var/lib/apt/lists/*
 
