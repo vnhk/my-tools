@@ -74,7 +74,10 @@ class PipelineTests(unittest.TestCase):
                     {"DOCKER_HOST": "tcp://docker:2376", "DOCKER_TLS_VERIFY": "0"}]:
             with self.subTest(env=env), self.assertRaisesRegex(ValueError, "CI Docker"):
                 ci.require_ci_endpoint(env)
-        ci.require_ci_endpoint({"DOCKER_HOST": "tcp://docker:2376", "DOCKER_TLS_VERIFY": "1"})
+        endpoint = {"DOCKER_HOST": "tcp://docker:2376", "DOCKER_TLS_VERIFY": "1"}
+        with self.assertRaisesRegex(ValueError, "certificate"):
+            ci.require_ci_endpoint(endpoint)
+        ci.require_ci_endpoint({**endpoint, "DOCKER_CERT_PATH": "/certs/client"})
 
     def test_build_containers_use_only_ci_socket_and_do_not_inherit_host_secrets(self):
         pipeline = object.__new__(ci.Pipeline)

@@ -1,4 +1,4 @@
-c# Jenkins: setup and deployment
+# Jenkins setup and deployment
 
 ## Requirements
 
@@ -55,6 +55,33 @@ including failed startup before recovery. Known runtime secrets are masked.
 Health URLs/settings: `deploy.config.json`. Deployment state: `.jenkins-deploy/`.
 Successful builds cache artifacts even without integration; enabling it later tests
 unvalidated inputs. Changed modules and POM consumers rebuild; failed runs keep cache.
+
+## CI disk space
+
+The build reports free space on the agent workspace filesystem before module
+checkout and warns below 10 GB. Allow room for the first successful build.
+Maintenance runs **only after successful snapshot promotion** in the build job.
+It requires the Compose TLS client for `tcp://docker:2376`, an empty container
+list (including stopped containers) and both promoted tags with matching IDs.
+
+1. Keep the three newest build numbers per component in the CI daemon. Remove
+   only older `my-tools-backend:b<number>-<12 hex>` and matching frontend tags
+   with the `com.bervan.release` label. Reused images may share IDs across tags.
+2. Ask the default CI builder to trim unused cache towards 5 GB with
+   `--max-used-space`. Layers still used by images can remain. The log shows
+   the net change in filesystem free space, which can include concurrent writes.
+
+Maintenance never manages volumes, workspaces, deployment state, CI tool images
+or the host daemon. Deployment and rollback still use their existing artifacts.
+On a warning, check the TLS settings, build number, Docker version and CI state.
+The next successful build retries maintenance. There is no global prune fallback.
+Use these read-only checks when space is low or the builder reports zero bytes.
+
+```sh
+df -h /
+docker exec my-tools-jenkins-docker-1 docker system df
+docker exec my-tools-jenkins-docker-1 docker buildx du --builder default
+```
 
 ## Start, stop and update CI
 

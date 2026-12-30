@@ -12,6 +12,7 @@ import sys
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from incremental import SCHEMA, inventory, load_snapshot, make_plan, module_graph, plan_flag
+from maintenance import maintain, report_space, require_ci_endpoint
 
 
 TOOLS_IMAGE = "my-tools-ci-tools:local"
@@ -58,11 +59,6 @@ def verify_modules(repo, entries):
             raise ValueError(f"Missing Maven module: {module}")
 
 
-def require_ci_endpoint(env):
-    if env.get("DOCKER_HOST") != "tcp://docker:2376" or env.get("DOCKER_TLS_VERIFY") != "1":
-        raise ValueError("CI Docker TLS endpoint required; production Docker is not supported")
-
-
 class Pipeline:
     def __init__(self):
         self.repo = Path(__file__).resolve().parents[2]
@@ -83,6 +79,7 @@ class Pipeline:
         (self.release / "release.json").write_text(json.dumps(data, indent=2) + "\n")
 
     def checkout(self):
+        report_space(self.workspace, "before build")
         entries = json.loads((self.config / "repositories.json").read_text())
         paths = set()
         for entry in entries:
@@ -169,6 +166,7 @@ class Pipeline:
         if backup.exists():
             shutil.rmtree(backup)
         print(f"Recorded successful snapshot: {data['release']}")
+        return data
 
     def container_command(self, step):
         return ["docker", "run", "--rm", "--init", "--memory=2300m", "--memory-swap=2300m", "--cpus=2",
@@ -276,7 +274,10 @@ def main():
         pipeline.build(stage)
     elif stage == "flag":
         pipeline.flag(sys.argv[2])
-    elif stage in {"checkout", "plan", "tools", "images", "export", "promote"}:
+    elif stage == "promote":
+        promoted = pipeline.promote()
+        maintain(pipeline.workspace, promoted)
+    elif stage in {"checkout", "plan", "tools", "images", "export"}:
         getattr(pipeline, stage)()
     else:
         raise ValueError("Unknown pipeline stage")

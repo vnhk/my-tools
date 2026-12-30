@@ -68,7 +68,10 @@ artifact snapshot, rebuild transitive Maven consumers and reuse unchanged images
 Use `FORCE_REBUILD` to rebuild all components. Successful builds with integration
 disabled still advance the artifact cache; integration validation is tracked
 separately and runs when re-enabled for unvalidated inputs. Failed builds do not
-advance the baseline. See `docker/jenkins/README.md` for cache and test behavior.
+advance the baseline. After promotion, maintenance retains three labeled build
+versions per component and targets 5 GB of builder cache on the idle CI daemon.
+Keep maintenance isolated from host Docker, volumes and deployment state.
+See `docker/jenkins/README.md` for cache and test behavior.
 The release pipeline never loads production environment files or deploys containers.
 `Jenkinsfile.deploy` defines a separate manually triggered production job. It uses
 a temporary local container with the host Docker socket to run checked-out tooling, preserving the current
