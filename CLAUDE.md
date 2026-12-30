@@ -33,10 +33,20 @@ All modules follow the same conventions:
 - **Persistence**: Spring Data JPA, TABLE_PER_CLASS inheritance
 - **Entities**: Extend `BervanOwnedBaseEntity` (multi-tenancy), `deleted` flag (soft deletes)
 - **History**: `@HistorySupported` annotation + `Set<History*>` for audit trail
-- **Services**: Extend `BaseService<UUID, Entity>`, use `@PostFilter` for security
+- `BaseService<ID, Entity>` resolves the concrete entity type through intermediate service classes with Spring `ResolvableType`. Use scoped searches for owned records. Direct repository lookups require explicit access checks.
 - **Views**: Extend `AbstractBervanTableView` or `AbstractBervanEntityView`
 - **Config**: `src/main/resources/autoconfig/*.yml` — auto-generates UI form/table columns
 - **Excel I/E**: `ExcelIEEntity<UUID>` for import/export support
+
+### Shared REST endpoints
+
+Use `BaseOwnedController` for protected CRUD and search helpers on owned records. Pick a subclass only when its routes match the resource's existing API.
+
+- `OwnedImportExportController` adds filtered JSON export and multipart import with configurable DTOs.
+- `OwnedResourceController` also provides detail and soft delete. It supports a separate detail DTO.
+- Keep partial writes, child collections, version checks, attachment cleanup and custom deletion explicit whenever the standard operation would change behavior.
+
+See the [backend refactoring audit](BACKEND_REFACTORING.md) for module revisions, line counts and verification scope.
 
 ## Build
 
