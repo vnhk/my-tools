@@ -2,7 +2,7 @@
 
 > **IMPORTANT**: Keep this file updated when making significant changes to the codebase. This file serves as persistent memory between Claude Code sessions.
 
-Read and follow [MCP usage and availability](AGENTS.md#mcp-usage-and-availability) in `AGENTS.md` at session start. It defines required MCP use for live tasks and logs, connectivity checks, and user notification when MCP is unavailable.
+Follow [AGENTS.md](AGENTS.md) for MCP access, implementation and local verification. Before extending a controller, service or storage flow, check the [Java skill](.agents/skills/class-size-refactoring/SKILL.md) and [storage skill](.agents/skills/file-storage-manager/SKILL.md) as applicable. Use the [frontend guide](../my-tools-react/AGENTS.md) for React. Keep local E2E execution disabled unless the user explicitly requests it.
 
 ## Overview
 Multi-module Maven project (`com.bervan:my-tools`) — a suite of personal productivity and lifestyle applications built on Spring Boot (REST API). Frontend is React (`my-tools-react`). All modules share common infrastructure from `common` and `core` libraries.

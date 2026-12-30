@@ -10,41 +10,27 @@ Follow [MCP usage and availability](AGENTS.md#mcp-usage-and-availability) in `AG
 
 ## Development Guide
 
-### Backend REST Controllers
+### Backend REST controllers and services
 
-To implement a controller, ALWAYS use:
-- `BaseOwnedController`
-    - path: `rc/main/java/com/bervan/common/controller/BaseOwnedController.java`
+Follow the [implementation rules](AGENTS.md#implementation-rules) and [Java skill](.agents/skills/class-size-refactoring/SKILL.md) before adding endpoints or service logic. Compare a caller with the implementations in [common](common/src/main/java/com/bervan/common/controller). Keep REST controllers in their feature modules. The application module handles integration and deployment.
 
-Reference example (MANDATORY):
-- `/interview-app/src/main/java/com/bervan/interviewapp/view/InterviewQuestionsRestController.java`
-- `/pocket-app/src/main/java/com/bervan/pocketapp/pocketitem/api/PocketItemRestController.java`
-
-#### Rules:
-- REST controllers MUST be placed in the **module itself** (e.g. `project-mgmt-app/api/`), NOT in `my-tools-app`.
-  - `my-tools-app` is integration/deployment only — modules must be self-sufficient.
-- ALWAYS follow the provided example.
-- DO NOT invent your own patterns.
-- If the example does NOT cover required functionality:
-    - STOP
-    - Inform the user BEFORE making changes.
+Use `BaseService` for compatible persistence flows. Reuse protected controller helpers for the routes a resource needs. `BaseOwnedController` does not register CRUD routes or automatically secure arbitrary repository calls. Check the inherited mappings of `OwnedImportExportController` and `OwnedResourceController` before using them. For a specialized operation, keep its domain behavior explicit and reuse the compatible portions. Document the relevant difference in the review.
 
 #### UUID Generation
 - `BervanBaseRepositoryImpl.save()` **auto-generates UUID** if `entity.getId() == null`.
 - Entities persisted via **JPA CASCADE** (not through their own repository) do **NOT** go through `BervanBaseRepositoryImpl` → UUID must be set **manually**: `entity.setId(UUID.randomUUID())`.
 - Example: `TaskRelation` is persisted via cascade on `Task.parentRelationships` → **MUST** set id manually.
 
-#### `super.update()` — When to use vs. manual update
-- `BaseOwnedController.super.update()` uses `getDeclaredFields()` on the newly-mapped model and copies **ALL** fields (including `null` collections) onto the original entity.
-- **Safe to use** for entities with no owned collections (e.g. simple entities like `Question`, `Project`... but Project has `Set<Task> tasks`).
-- **Use manual update** for entities **with collections** (e.g. `Task` with `parentRelationships`, `childRelationships`): load the original entity, update only the intended scalar fields, then save. Never use `super.update()` when the entity has `Set<?>` or `List<?>` fields — it will null them out.
+#### Updates and partial writes
+
+Read `BaseController.applyUpdate` and `copyDtoFields`. Full updates can clear matching DTO fields. Partial updates skip mapped nulls. Both preserve the ID and fields absent from the DTO. Load the scoped original and update intended fields explicitly for child collections, version checks, attachment handling and explicit clears that cannot use those semantics. Verify omitted values and unchanged relationships in regression tests.
 
 #### DTO Files
 
 **Every DTO, request, and response class MUST be in its own separate `.java` file — NO EXCEPTIONS.**
 - Never define DTOs, request objects, or response records as inner classes or `record`s inside a controller.
 - Place all DTO files in the same `api/` package as the controller (e.g. `project-mgmt-app/.../api/TaskDto.java`).
-- Always use @Getter @Setter @NoArgConstructor and @AllArgsConstructor and class. Do not use recrods for dtos.
+- Use DTO classes with `@Getter`, `@Setter`, `@NoArgsConstructor` and `@AllArgsConstructor`.
 
 #### DTO Mapping
 
@@ -86,7 +72,7 @@ And the corresponding model (`TaskRelation`) must also implement `BaseModel<UUID
 public class TaskRelation extends BervanOwnedBaseEntity<UUID> implements ExcelIEEntity<UUID>, BaseModel<UUID> { ... }
 ```
 
-`BaseOwnedController` handles all mapping automatically via `BervanDTOMapper`:
+The protected CRUD helpers in `BaseController` use `BervanDTOMapper` for standard mappings.
 - **DTO → Model**: `mapper.map(dto)` — used internally in `create()` and `update()`
 - **Model → DTO**: `mapper.map(model, DtoClass.class)` — used internally in `getById()`, `load()`, `create()`, `update()`
 
@@ -203,42 +189,11 @@ Declare with: `@PreCustomMappers(mappers = {MyPreMapper.class})` on the DTO clas
 ---
 
 ### Frontend (React)
-#### React project structure
-Path: ~/IdeaProjects/my-tools-react
-[src](../my-tools-react/src)
-[api](../my-tools-react/src/api)
-[assets](../my-tools-react/src/assets)
-[auth](../my-tools-react/src/auth)
-[components](../my-tools-react/src/components)
-[hooks](../my-tools-react/src/hooks)
-[pages](../my-tools-react/src/pages)
-[cook-book](../my-tools-react/src/pages/cook-book)
-[files](../my-tools-react/src/pages/files)
-[interview](../my-tools-react/src/pages/interview)
-[invest-track](../my-tools-react/src/pages/invest-track)
-[pocket](../my-tools-react/src/pages/pocket)
-[streaming-platform](../my-tools-react/src/pages/streaming-platform)
-[NotFoundPage.module.css](../my-tools-react/src/pages/NotFoundPage.module.css)
-[NotFoundPage.tsx](../my-tools-react/src/pages/NotFoundPage.tsx)
-[styles](../my-tools-react/src/styles)
-[types](../my-tools-react/src/types)
-[utils](../my-tools-react/src/utils)
-[App.css](../my-tools-react/src/App.css)
-[App.tsx](../my-tools-react/src/App.tsx)
-[index.css](../my-tools-react/src/index.css)
-[main.tsx](../my-tools-react/src/main.tsx)
-- Each module MUST have its own folder.
-- Structure should be modular and consistent.
-- Update the structure as needed.
+#### Reuse and visual consistency
 
-#### Component Size & Modularization Rule
-**MANDATORY**: Any React component or file (`.tsx` or `.ts`) that reaches or exceeds **1000 lines** MUST be refactored by decomposing and extracting child views, modals, tabs, complex item rows, toolbars, and custom hooks into separate files under a co-located `components/` or `hooks/` directory and importing them back. No monolithic files over 1000 lines.
+Follow the [frontend guide](../my-tools-react/AGENTS.md) and [React skill](../my-tools-react/.agents/skills/react-component-size-refactoring/SKILL.md). Keep a folder per module in [pages](../my-tools-react/src/pages). Look in [shared components](../my-tools-react/src/components), [hooks](../my-tools-react/src/hooks), [API clients](../my-tools-react/src/api) and [utilities](../my-tools-react/src/utils) before adding equivalents. Use the same controls across modules and keep specialized layouts local. Split mixed responsibilities early. Any TypeScript or TSX file reaching 1000 lines must be split.
 
-#### Visual Consistency Rule
-**MANDATORY**: All modules (except `streaming-platform`) must look identical — same buttons, inputs, dropdowns, badges, cards. Never invent one-off styled elements; always use the shared components below.
-
-#### Shared UI Components
-All shared components are in `src/components/`. Use them everywhere. Do NOT create raw `<button>`, `<select>`, `<input>` with custom inline styles when a shared component exists.
+#### Shared UI components
 
 ##### `Button` — `src/components/ui/Button.tsx`
 ```tsx
@@ -246,10 +201,9 @@ All shared components are in `src/components/`. Use them everywhere. Do NOT crea
 <Button variant="secondary" size="md">Cancel</Button>
 <Button variant="success" size="sm">Confirm</Button>
 <Button variant="danger" size="sm">Delete</Button>
-<Button variant="ghost" size="sm">← Back</Button>
+<ButtonLink to="/projects">Back to projects</ButtonLink>
 ```
-Variants: `primary` (purple gradient, main CTA), `secondary` (glass, general actions), `success` (green), `danger` (red), `ghost` (transparent, navigation/back links).
-Sizes: `sm`, `md` (default), `lg`.
+Use `Button` for actions and `ButtonLink` from the same file for route navigation next to actions. Return the promise from asynchronous click handlers to preserve pending and disabled states. Use `ChoiceButtons` for mode selection. The shared CSS defines the current appearance across themes.
 
 ##### `Badge` — `src/components/ui/Badge.tsx`
 ```tsx
@@ -285,11 +239,7 @@ Fully styled dropdown with keyboard navigation, animations. Replaces all native 
 ```tsx
 <TextField label="Name" value={val} onChange={(e) => setVal(e.target.value)} error={errors.name} />
 ```
-For standalone inputs without label, import `Field.module.css` and apply `fieldStyles.input` class directly to a raw `<input>`:
-```tsx
-import fieldStyles from '../../components/fields/Field.module.css'
-<input className={fieldStyles.input} ... />
-```
+Use the same field for compact layouts and provide an accessible name such as `aria-label="Search projects"` when there is no visible label.
 
 ##### `TextArea` — `src/components/fields/TextArea.tsx`
 ```tsx
@@ -309,12 +259,14 @@ Click-to-edit field with auto-save. Used on detail pages instead of always-visib
 />
 ```
 
-##### `Dialog` — `src/components/ui/Dialog.tsx`
-All modals/popups must use `Dialog`. Never build custom overlays.
+##### `DynamicFormDialog` in `src/components/ui/DynamicFormDialog.tsx`
+
+Use the shared dialog for form overlays. Keep mode controls inside the padded body and use the shared footer. Use `NameDialog` for simple name entry.
+
 ```tsx
-<Dialog open={open} title="Edit Item" onClose={() => setOpen(false)} onConfirm={handleSave} confirmLabel="Save">
-  <DynamicForm ... />
-</Dialog>
+<DynamicFormDialog open={open} title="Edit item" onClose={close} onConfirm={handleSave}>
+  <DynamicForm entityName="Task" mode="edit" values={draft} onChange={change} errors={errors} />
+</DynamicFormDialog>
 ```
 
 ##### `DynamicForm` — `src/components/ui/DynamicForm.tsx`
@@ -323,8 +275,8 @@ Auto-generates form fields from backend YML config. Use together with `buildColu
 <DynamicForm entityName="Task" mode="save" values={draft} onChange={(f, v) => setDraft(s => ({...s, [f]: v}))} errors={errors} />
 ```
 
-#### Rules:
 #### React Table Views
+- Check `createCrudApi` and `EntityList` before implementing local paging, selection, editing and delete actions.
 - React table columns MUST be built with `buildColumnsFromConfig<T>('EntityName', overrides)` — values come from the backend YML autoconfig files.
 - Create/Edit forms MUST use `<DynamicForm entityName="EntityName" mode="save"|"edit" .../>` — fields come from the same YML.
 - Do NOT hardcode column names or form fields; they are defined in `src/main/resources/autoconfig/*.yml`.
@@ -398,7 +350,7 @@ The integration test stack consists of:
 - **React dev server** with a proxy to the backend (`vite.integration.config.ts`, `npm run dev:integration`), on port 5173.
 - **Playwright** (`playwright.integration.config.ts`, `testDir: ./e2e/integration/`).
 
-Start everything with one command from `my-tools-react/`:
+**Do not run E2E locally unless the user explicitly changes this instruction.** Write and type-check the specs locally. The following command documents execution from `my-tools-react/` in the designated test environment.
 ```bash
 npm run test:integration
 # which runs: scripts/run-integration-tests.sh
@@ -453,6 +405,8 @@ test.describe('MyModule — integration', () => {
 ---
 
 ## Architecture Log
+
+Historical entries can predate refactoring. Check the current module, mappings and shared components before copying a pattern.
 
 ### Views (React)
 
@@ -663,15 +617,15 @@ test.describe('MyModule — integration', () => {
 * `pocket-app/.../pocketapp/api/PocketRestController.java`
 * `pocket-app/.../pocketapp/pocketitem/api/PocketItemRestController.java`
 
-**my-tools-app — cook-book**:
-* `my-tools-app/.../views/cookbook/CookBookRestController.java`
-* `my-tools-app/.../views/cookbook/DietRestController.java`
+**cook-book**
+* `cook-book/.../cookbook/CookBookRestController.java`
+* `cook-book/.../cookbook/DietRestController.java` extends `BaseOwnedController<DietDay, UUID>`
 
-**invest-track-app** (in-module, `com.bervan.investtrack.api`):
-* `WalletRestController` — extends `BaseOwnedController<Wallet, UUID>`; includes snapshot sub-resource endpoints
-* `StockAlertRestController` — extends `BaseOwnedController<StockPriceAlert, UUID>`; manual create/update due to nested `StockPriceAlertConfig` + emails collection
-* `BudgetEntryRestController` — plain REST (cannot use `BaseOwnedController`: `BudgetEntry extends BervanBaseEntity`, not `BervanOwnedBaseEntity`)
-* `InvestmentRecommendationRestController` — plain REST (same reason as above)
+**Invest Track**
+* `WalletRestController` extends `OwnedResourceController<Wallet, WalletDto>` and adds snapshot operations.
+* `StockAlertRestController` extends `OwnedResourceController<StockPriceAlert, StockAlertDto>` and keeps nested configuration writes explicit.
+* `BudgetEntryRestController` extends `OwnedImportExportController<BudgetEntry>` and retains attachment handling and custom deletes.
+* `InvestmentRecommendationRestController` has domain-specific routes.
 * `InvestDashboardRestController` — analytics aggregator, no CRUD entity
 * `StockReportRestController` — async trigger + report reader
 * `DataIERestController` — import/export
@@ -720,7 +674,7 @@ test.describe('MyModule — integration', () => {
 * `LogDto` — response DTO
 
 **learning-language-app** (in-module, `com.bervan.languageapp.api`):
-* `TranslationRecordRestController` — extends `BaseOwnedController<TranslationRecord, UUID>`; includes flashcards, quiz, review (SM-2), and crossword endpoints
+* `TranslationRecordRestController` — extends `OwnedResourceController<TranslationRecord, TranslationRecordDetailDto>`; includes flashcards, quiz, review (SM-2), and crossword endpoints
 * `LanguageLearningExternalController` — moved from `my-tools-app`; API-key auth; `POST /language-learning/translation` and `POST /language-learning/translate`
 * Note: `TranslationRecord` was updated to implement `BaseModel<UUID>`
 * `CrosswordService` — pure-Java crossword generation algorithm extracted from `AbstractCrosswordView`
