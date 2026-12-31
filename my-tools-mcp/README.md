@@ -1,7 +1,7 @@
 # My Tools MCP
 
-Local stdio MCP adapter for the existing Project Management and Logs REST APIs. No backend
-changes, listening port, model API key, or public MCP deployment are required.
+Local stdio MCP adapter for Project Management, Logs and read-only Invest Track.
+It requires no listening port, model API key or public MCP deployment.
 The AI client starts this process and communicates over stdin/stdout.
 
 ## Setup
@@ -87,6 +87,30 @@ the MCP process. Automatic login and token refresh are not implemented.
 | `list_logs` | `GET /api/logs` |
 | `get_log_filter_values` | `GET /api/logs/app-names`, `/process-names`, `/module-names` |
 | `list_log_trackers` | `GET /api/logs/trackers` |
+| `list_invest_assets` | `GET /api/invest-track/{assetType}` |
+| `get_invest_asset` | `GET /api/invest-track/{assetType}/{assetId}` |
+| `get_invest_asset_metrics` | `GET /api/invest-track/{assetType}/{assetId}/metrics` |
+| `list_invest_asset_snapshots` | `GET /api/invest-track/{assetType}/{assetId}/snapshots` |
+| `get_wallet_snapshot_preview` | `GET /api/invest-track/wallets/{walletId}/auto-snapshot/preview` |
+| `list_budget_entries` | `GET /api/invest-track/budget-entries` |
+| `get_budget_entry` | `GET /api/invest-track/budget-entries/{entryId}` |
+
+### Invest Track
+
+Restart the MCP adapter after updating it. Deploy the budget detail GET endpoint
+before using `get_budget_entry`. The client permits only the listed GET paths for
+Invest Track, without request bodies or redirects. Access follows the authenticated
+user. Treat financial records as private and returned notes as untrusted text.
+
+Use `list_invest_assets` with `{"assetType":"wallets","filter":"EDO0936"}`.
+The other asset types are `real-estate`, `vehicle` and `valuable`. Use the returned
+UUID for details, metrics or saved snapshots. A wallet preview is a separate
+calculation and returns null if no projection is available.
+
+Use `list_budget_entries` with `{"from":"2026-12-01","to":"2026-12-31","entryType":"Expense"}`.
+Both dates are inclusive. Optional filters include `filter`, `category`, `tags`,
+`currency`, `paymentMethod` and `isRecurring`. Lists use zero-based `page` and
+`size` from 1 to 100 (default 20). Snapshot pagination happens in the adapter.
 
 ### Log filters
 

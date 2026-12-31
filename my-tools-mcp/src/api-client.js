@@ -1,5 +1,6 @@
 import { requestError } from './request-error.js';
 import { Pool } from 'undici';
+import { isInvestReadPath } from './invest-tools.js';
 
 export function createApiClient(env = process.env, fetchImpl = fetch) {
   const base = new URL(env.MY_TOOLS_API_URL || 'http://localhost:8080');
@@ -22,7 +23,13 @@ export function createApiClient(env = process.env, fetchImpl = fetch) {
     : undefined;
 
   return async function request(path, { method = 'GET', query = {}, body, scope = 'project-management' } = {}) {
-    if (!['project-management', 'logs'].includes(scope)) throw new Error('Unsupported API scope.');
+    if (scope === 'invest-track') {
+      if (method !== 'GET' || body !== undefined || !isInvestReadPath(path)) {
+        throw new Error('Invest Track only permits approved read-only requests.');
+      }
+    } else if (!['project-management', 'logs'].includes(scope)) {
+      throw new Error('Unsupported API scope.');
+    }
     const url = new URL(`${base.href.replace(/\/$/, '')}/api/${scope}${path ? `/${path}` : ''}`);
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) {
@@ -57,7 +64,7 @@ export function createApiClient(env = process.env, fetchImpl = fetch) {
       // Never forward backend error bodies: they can contain credentials or internal details.
       throw new Error(`Backend HTTP ${response.status}: ${hints[response.status] || 'Request failed. Check backend logs.'}`);
     }
-    if (response.status === 204) return { success: true };
+    if (response.status === 204) return scope === 'invest-track' ? null : { success: true };
     try {
       return await response.json();
     } catch (error) {

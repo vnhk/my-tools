@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { registerLogTools } from './log-tools.js';
+import { registerInvestTools } from './invest-tools.js';
 
 const id = z.string().uuid();
 const taskStatus = z.enum(['Open', 'In Progress', 'Testing', 'Done', 'Canceled']);
@@ -92,5 +93,6 @@ export function createServer(api) {
       method: 'POST', body: { status: nextStatus, reason, idempotencyKey },
     }));
   registerLogTools(tool, api);
+  registerInvestTools(tool, api, pagination);
   return server;
 }
