@@ -103,6 +103,9 @@ test('measurement names, unassisted targets, timed distances and recurring total
     { metric: 'ASSISTANCE', exerciseId, repetitions: 4, targetValue: 0 },
     { metric: 'TOTAL_REPS', exerciseId, cadence: 'MONTH', targetValue: 250 },
     { metric: 'WORKOUTS', cadence: 'WEEK', targetValue: 3 },
+    { metric: 'TRAINING_DAYS', cadence: 'WEEK', targetValue: 3 },
+    { metric: 'TRAINING_DAYS', cadence: 'MONTH', targetValue: 31 },
+    { metric: 'TRAINING_DAYS', cadence: 'YEAR', targetValue: 366 },
   ]) {
     const result = await call('create_health_goal', { idempotencyKey: goalId, goal: { kind: 'performance', ...dates, ...fields } });
     assert.deepEqual(result, { id: goalId, operationId: goalId, ...dates, ...fields, archived: false });
@@ -112,6 +115,11 @@ test('measurement names, unassisted targets, timed distances and recurring total
 test('rejects invalid goals, wrong fields, stale edits and missing versions without writing', async t => {
   const { call, calls } = await setup(t, () => Response.json({ ...reps, id: goalId, operationId: goalId }));
   for (const bad of [{ exerciseId: null }, { targetValue: 0 }, { targetValue: 1.1 }, { id: exerciseId },
+    { metric: 'TRAINING_DAYS', exerciseId: null, targetValue: 3 },
+    { metric: 'TRAINING_DAYS', cadence: 'WEEK', targetValue: 3 },
+    { metric: 'TRAINING_DAYS', cadence: 'WEEK', exerciseId: null, targetValue: 8 },
+    { metric: 'TRAINING_DAYS', cadence: 'MONTH', exerciseId: null, targetValue: 2.5 },
+    { metric: 'TRAINING_DAYS', cadence: 'YEAR', exerciseId: null, targetValue: 367 },
     { metric: 'WORKOUT_TIME', exerciseId: null }, { metric: 'WORKOUT_TIME', cadence: 'WEEK' },
     { metric: 'WORKOUT_TIME', exerciseId: null, targetValue: 1.5, cadence: 'MONTH' },
     { metric: 'SPEED', exerciseId: null }, { metric: 'PACE', targetValue: 299.5 }, { metric: 'PACE', cadence: 'MONTH' },

@@ -128,9 +128,12 @@ for the new goal in `create_health_goal`. Replace the placeholders below.
 - `SPEED` is minimum km/h and `PACE` is maximum whole seconds per km for one
   Cardio effort. For 5:00 min/km or faster, use `targetValue: 300`.
 - `INCREASE` and `DECREASE` use the exact check-in `measurement` name and a target in cm.
-- `WORKOUTS`, `WORKOUT_TIME`, `TOTAL_REPS`, `TOTAL_DISTANCE` and `TOTAL_DURATION` require
-  `cadence` of `WEEK`, `MONTH` or `YEAR`. Only measurements, `WORKOUTS` and
-  `WORKOUT_TIME` omit the exercise ID. `WORKOUT_TIME` sums finished workouts
+- `WORKOUTS`, `TRAINING_DAYS`, `WORKOUT_TIME`, `TOTAL_REPS`, `TOTAL_DISTANCE` and `TOTAL_DURATION` require
+  `cadence` of `WEEK`, `MONTH` or `YEAR`. Only measurements, `WORKOUTS`, `TRAINING_DAYS` and
+  `WORKOUT_TIME` omit the exercise ID. `TRAINING_DAYS` counts distinct start dates of finished
+  workouts with a working set. Three workouts on Monday count as one training day.
+  Use `cadence: WEEK` and `targetValue: 3` for three training days per week.
+  `WORKOUT_TIME` sums finished workouts
   including breaks, in seconds (18000 for five hours). `TOTAL_DURATION`
   sums working sets for one exercise.
 - Weight goals require `direction`, `baselineKg`, `targetKg`, `startDate` and
