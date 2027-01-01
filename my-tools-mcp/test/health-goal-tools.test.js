@@ -96,6 +96,9 @@ test('measurement names, unassisted targets, timed distances and recurring total
   const { call } = await setup(t, ({ body }) => Response.json(body));
   for (const fields of [
     { metric: 'INCREASE', measurement: 'Custom circumference', targetValue: 30.5 },
+    { metric: 'WORKOUT_TIME', cadence: 'YEAR', targetValue: 720000 },
+    { metric: 'SPEED', exerciseId, targetValue: 30.5 },
+    { metric: 'PACE', exerciseId, targetValue: 300 },
     { metric: 'DISTANCE', exerciseId, maxSeconds: 21600, targetValue: 100 },
     { metric: 'ASSISTANCE', exerciseId, repetitions: 4, targetValue: 0 },
     { metric: 'TOTAL_REPS', exerciseId, cadence: 'MONTH', targetValue: 250 },
@@ -109,6 +112,9 @@ test('measurement names, unassisted targets, timed distances and recurring total
 test('rejects invalid goals, wrong fields, stale edits and missing versions without writing', async t => {
   const { call, calls } = await setup(t, () => Response.json({ ...reps, id: goalId, operationId: goalId }));
   for (const bad of [{ exerciseId: null }, { targetValue: 0 }, { targetValue: 1.1 }, { id: exerciseId },
+    { metric: 'WORKOUT_TIME', exerciseId: null }, { metric: 'WORKOUT_TIME', cadence: 'WEEK' },
+    { metric: 'WORKOUT_TIME', exerciseId: null, targetValue: 1.5, cadence: 'MONTH' },
+    { metric: 'SPEED', exerciseId: null }, { metric: 'PACE', targetValue: 299.5 }, { metric: 'PACE', cadence: 'MONTH' },
     { metric: 'LOAD' }, { cadence: 'WEEK' }, { metric: 'TOTAL_REPS' }, { maxSeconds: 30 },
     { startDate: '2027-02-29' }, { targetDate: '2026-01-01' }, { measurement: 'Waist' }]) {
     await call('create_health_goal', { idempotencyKey: goalId, goal: { kind: 'performance', ...reps, ...bad } }, /./);

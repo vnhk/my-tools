@@ -125,9 +125,14 @@ for the new goal in `create_health_goal`. Replace the placeholders below.
 
 - `LOAD` and `ASSISTANCE` use kg with required `repetitions`. `DURATION` uses seconds.
   `DISTANCE` uses km with optional `maxSeconds` for the same effort.
+- `SPEED` is minimum km/h and `PACE` is maximum whole seconds per km for one
+  Cardio effort. For 5:00 min/km or faster, use `targetValue: 300`.
 - `INCREASE` and `DECREASE` use the exact check-in `measurement` name and a target in cm.
-- `WORKOUTS`, `TOTAL_REPS`, `TOTAL_DISTANCE` and `TOTAL_DURATION` require
-  `cadence` of `WEEK`, `MONTH` or `YEAR`. Only measurements and workout counts omit the exercise ID.
+- `WORKOUTS`, `WORKOUT_TIME`, `TOTAL_REPS`, `TOTAL_DISTANCE` and `TOTAL_DURATION` require
+  `cadence` of `WEEK`, `MONTH` or `YEAR`. Only measurements, `WORKOUTS` and
+  `WORKOUT_TIME` omit the exercise ID. `WORKOUT_TIME` sums finished workouts
+  including breaks, in seconds (18000 for five hours). `TOTAL_DURATION`
+  sums working sets for one exercise.
 - Weight goals require `direction`, `baselineKg`, `targetKg`, `startDate` and
   `status`. For `MAINTAIN`, set `upperKg` as well. **Saving an ACTIVE weight
   goal pauses any other active weight goal.**

@@ -18,12 +18,12 @@ const weight = z.strictObject({
 const count = z.int32().positive();
 const performance = z.strictObject({
   ...dates,
-  metric: z.enum(['INCREASE', 'DECREASE', 'LOAD', 'ASSISTANCE', 'REPS', 'DURATION', 'DISTANCE',
-    'WORKOUTS', 'TOTAL_DISTANCE', 'TOTAL_DURATION', 'TOTAL_REPS']),
-  targetValue: z.number().nonnegative().describe('cm for measurements, kg for load or assistance, km for distance, seconds for duration, otherwise a count.'),
-  exerciseId: uuid.nullish().describe('Use list_health_exercises. Omit for measurements and WORKOUTS.'),
+  metric: z.enum(['INCREASE', 'DECREASE', 'LOAD', 'ASSISTANCE', 'REPS', 'DURATION', 'DISTANCE', 'SPEED', 'PACE',
+    'WORKOUTS', 'WORKOUT_TIME', 'TOTAL_DISTANCE', 'TOTAL_DURATION', 'TOTAL_REPS']),
+  targetValue: z.number().nonnegative().describe('cm for measurements, kg for load or assistance, km for distance, seconds for duration or WORKOUT_TIME, minimum km/h for SPEED, maximum seconds/km for PACE, otherwise a count.'),
+  exerciseId: uuid.nullish().describe('Use list_health_exercises. Omit for measurements, WORKOUTS and WORKOUT_TIME.'),
   measurement: z.string().trim().min(1).nullish().describe('Exact check-in name for INCREASE or DECREASE.'),
-  cadence: z.enum(['WEEK', 'MONTH', 'YEAR']).nullish().describe('Required for WORKOUTS and TOTAL_* only.'),
+  cadence: z.enum(['WEEK', 'MONTH', 'YEAR']).nullish().describe('Required for WORKOUTS, WORKOUT_TIME and TOTAL_* only.'),
   repetitions: count.nullish().describe('Minimum reps for LOAD or ASSISTANCE only.'),
   maxSeconds: count.nullish().describe('Optional time limit for DISTANCE in a single effort.'),
   archived: z.boolean(),
@@ -67,15 +67,16 @@ function validate(fields) {
   }
   const { metric, targetValue, cadence, measurement, exerciseId, repetitions, maxSeconds } = fields;
   const measured = ['INCREASE', 'DECREASE'].includes(metric);
-  const recurring = metric === 'WORKOUTS' || metric.startsWith('TOTAL_');
-  const needsExercise = !measured && metric !== 'WORKOUTS';
+  const workout = metric === 'WORKOUTS' || metric === 'WORKOUT_TIME';
+  const recurring = workout || metric.startsWith('TOTAL_');
+  const needsExercise = !measured && !workout;
   if (recurring !== (cadence != null)) throw new Error('Provide cadence for recurring goals only.');
   if (measured !== (measurement != null)) throw new Error('Provide measurement for INCREASE or DECREASE only.');
   if (needsExercise !== (exerciseId != null)) throw new Error('Check exerciseId for this metric.');
   if (['LOAD', 'ASSISTANCE'].includes(metric) !== (repetitions != null)) throw new Error('Provide repetitions for LOAD or ASSISTANCE only.');
   if (metric !== 'DISTANCE' && maxSeconds != null) throw new Error('Only DISTANCE accepts maxSeconds.');
   if (targetValue === 0 && metric !== 'ASSISTANCE') throw new Error('Only ASSISTANCE allows zero.');
-  if (['WORKOUTS', 'REPS', 'TOTAL_REPS', 'DURATION', 'TOTAL_DURATION'].includes(metric) && !Number.isInteger(targetValue)) {
+  if (['WORKOUTS', 'WORKOUT_TIME', 'PACE', 'REPS', 'TOTAL_REPS', 'DURATION', 'TOTAL_DURATION'].includes(metric) && !Number.isInteger(targetValue)) {
     throw new Error('Use whole counts or seconds.');
   }
 }
