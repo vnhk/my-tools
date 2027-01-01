@@ -1,6 +1,7 @@
 import { requestError } from './request-error.js';
 import { Pool } from 'undici';
 import { isInvestReadPath } from './invest-tools.js';
+import { isHealthGoalRequest } from './health-goal-tools.js';
 
 export function createApiClient(env = process.env, fetchImpl = fetch) {
   const base = new URL(env.MY_TOOLS_API_URL || 'http://localhost:8080');
@@ -22,10 +23,14 @@ export function createApiClient(env = process.env, fetchImpl = fetch) {
     ? new Pool(base.origin, { connect: { rejectUnauthorized: false } })
     : undefined;
 
-  return async function request(path, { method = 'GET', query = {}, body, scope = 'project-management' } = {}) {
+  return async function request(path, { method = 'GET', query = {}, body, scope = 'project-management', previousOperationId } = {}) {
     if (scope === 'invest-track') {
       if (method !== 'GET' || body !== undefined || !isInvestReadPath(path)) {
         throw new Error('Invest Track only permits approved read-only requests.');
+      }
+    } else if (scope === 'cook-book') {
+      if (!isHealthGoalRequest(path, method, body, previousOperationId)) {
+        throw new Error('Only approved goal operations and exercise lookups are allowed.');
       }
     } else if (!['project-management', 'logs'].includes(scope)) {
       throw new Error('Unsupported API scope.');
@@ -46,6 +51,7 @@ export function createApiClient(env = process.env, fetchImpl = fetch) {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
+          ...(scope === 'cook-book' && previousOperationId ? { 'X-Previous-Operation': previousOperationId } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -59,7 +65,7 @@ export function createApiClient(env = process.env, fetchImpl = fetch) {
         401: 'JWT missing, invalid or expired. Replace MY_TOOLS_TOKEN and restart MCP.',
         403: 'Access denied.',
         404: 'Resource not found or inaccessible.',
-        409: 'Update conflict. Read the task again before retrying.',
+        409: 'Update conflict. Read the record again before retrying.',
       };
       // Never forward backend error bodies: they can contain credentials or internal details.
       throw new Error(`Backend HTTP ${response.status}: ${hints[response.status] || 'Request failed. Check backend logs.'}`);

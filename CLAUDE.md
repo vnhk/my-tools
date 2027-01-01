@@ -90,6 +90,7 @@ See `docker/jenkins/README.md` before running it on the server.
 REST API. It uses `MY_TOOLS_API_URL` and an existing user JWT in `MY_TOOLS_TOKEN`.
 The MCP process loads these values from `my-tools-mcp/.env` independently of the client's working directory; credentials are not needed in client configuration.
 It also provides read-only log queries, filter-value discovery and tracker queries through `/api/logs`.
+Body & Health exposes version-checked goal edits, creation, soft deletion and read-only exercise lookup. Invest Track remains read-only.
 It is not a Maven module and does not add backend authentication or task execution.
 See `my-tools-mcp/README.md` for setup, tools and limitations.
 

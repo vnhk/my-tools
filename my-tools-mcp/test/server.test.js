@@ -17,7 +17,7 @@ test('MCP discovers tools, validates input and maps task discussion and status o
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   try {
-    assert.equal((await client.listTools()).tools.length, 21);
+    assert.equal((await client.listTools()).tools.length, 27);
     const taskId = 'ae6ade44-e2fe-4e55-bdb3-3a442d01f654';
     const idempotencyKey = '675d2504-5c2b-4af4-89fa-43d287ae7712';
     const created = await client.callTool({ name: 'create_task', arguments: { projectId: taskId, name: 'Test task' } });

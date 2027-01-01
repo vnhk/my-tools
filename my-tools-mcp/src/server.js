@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { registerLogTools } from './log-tools.js';
 import { registerInvestTools } from './invest-tools.js';
+import { registerHealthGoalTools } from './health-goal-tools.js';
 
 const id = z.string().uuid();
 const taskStatus = z.enum(['Open', 'In Progress', 'Testing', 'Done', 'Canceled']);
@@ -35,7 +36,7 @@ export function createServer(api) {
       annotations: {
         readOnlyHint: readOnly,
         destructiveHint: !readOnly,
-        idempotentHint: readOnly || ['add_task_comment', 'set_task_status'].includes(name),
+        idempotentHint: readOnly || ['add_task_comment', 'set_task_status', 'create_health_goal'].includes(name),
         openWorldHint: true,
       },
     }, async (input) => {
@@ -94,5 +95,6 @@ export function createServer(api) {
     }));
   registerLogTools(tool, api);
   registerInvestTools(tool, api, pagination);
+  registerHealthGoalTools(tool, api, pagination);
   return server;
 }

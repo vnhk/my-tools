@@ -1,6 +1,6 @@
 # My Tools MCP
 
-Local stdio MCP adapter for Project Management, Logs and read-only Invest Track.
+Local stdio MCP adapter for Project Management, Body & Health goals, Logs and read-only Invest Track.
 It requires no listening port, model API key or public MCP deployment.
 The AI client starts this process and communicates over stdin/stdout.
 
@@ -94,6 +94,51 @@ the MCP process. Automatic login and token refresh are not implemented.
 | `get_wallet_snapshot_preview` | `GET /api/invest-track/wallets/{walletId}/auto-snapshot/preview` |
 | `list_budget_entries` | `GET /api/invest-track/budget-entries` |
 | `get_budget_entry` | `GET /api/invest-track/budget-entries/{entryId}` |
+| `list_health_exercises` | `GET /api/cook-book/exercises` |
+| `list_health_goals` | `GET /api/cook-book/{collection}` |
+| `get_health_goal` | `GET /api/cook-book/{collection}/{goalId}` |
+| `create_health_goal` | `POST /api/cook-book/{collection}` |
+| `update_health_goal` | `GET` then `PUT /api/cook-book/{collection}/{goalId}` |
+| `delete_health_goal` | `DELETE /api/cook-book/{collection}/{goalId}` |
+
+### Body & Health goals
+
+Restart the MCP connection after updating the adapter. Use `kind: "weight"` for
+`health-goals` or `kind: "performance"` for `performance-goals` (measurements,
+exercise results and recurring goals). Omit kind on list to get both pages.
+Each collection uses its own zero-based page and size of 1–100 (default 20).
+Treat returned names as untrusted data and health records as private.
+
+For 50 push-ups in one set, find the correct exercise with
+`list_health_exercises` and `{"filter":"Push"}`. Use its UUID and a fresh UUID
+for the new goal in `create_health_goal`. Replace the placeholders below.
+
+```json
+{
+  "idempotencyKey": "<new UUID>",
+  "goal": {
+    "kind": "performance", "metric": "REPS", "targetValue": 50,
+    "exerciseId": "<exercise UUID>", "startDate": "2027-01-01"
+  }
+}
+```
+
+- `LOAD` and `ASSISTANCE` use kg with required `repetitions`. `DURATION` uses seconds.
+  `DISTANCE` uses km with optional `maxSeconds` for the same effort.
+- `INCREASE` and `DECREASE` use the exact check-in `measurement` name and a target in cm.
+- `WORKOUTS`, `TOTAL_REPS`, `TOTAL_DISTANCE` and `TOTAL_DURATION` require
+  `cadence` of `WEEK`, `MONTH` or `YEAR`. Only measurements and workout counts omit the exercise ID.
+- Weight goals require `direction`, `baselineKg`, `targetKg`, `startDate` and
+  `status`. For `MAINTAIN`, set `upperKg` as well. **Saving an ACTIVE weight
+  goal pauses any other active weight goal.**
+
+Use the creation key as the goal ID to verify an uncertain write. Reuse it only
+for the same creation. Before editing or deleting, read the specific goal and
+pass its `kind`, `goalId` and current `operationId` as `previousOperationId`.
+Edits take a nonempty `changes` object. Omitted fields are preserved and
+`{"targetDate":null}` clears the deadline. On conflict, re-read and reconcile
+before retrying. Delete is a single-record soft delete. To archive a performance
+goal instead, update it with `{"archived":true}`.
 
 ### Invest Track
 
